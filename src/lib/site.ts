@@ -1,6 +1,6 @@
 export const SITE = {
   name: "Maszynopis",
-  workingTitleNote: "Nazwa robocza",
+  domain: "maszynopis.app",
   tagline: "Asystent pisania książek z okiem redaktora.",
   editorCredential: "redaktora z 20-letnim doświadczeniem",
   editorCredentialNominative: "redaktor z 20-letnim doświadczeniem",

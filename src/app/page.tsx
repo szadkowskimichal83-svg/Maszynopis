@@ -135,7 +135,7 @@ export default function HomePage() {
               </p>
 
               <h1 className="font-editorial text-4xl font-normal leading-[1.1] tracking-[-0.02em] text-[#fdfbf7] sm:text-5xl lg:text-[54px]">
-                Napisz książkę do końca.{" "}
+                Napisz książkę.{" "}
                 <em className="italic text-[#eadbc4]">
                   Z porządkiem w rozdziałach i redaktorem przy biurku.
                 </em>
@@ -658,8 +658,8 @@ export default function HomePage() {
       <footer className="border-t border-[#2c221b] bg-[#16100c] text-[#b9ae9f]">
         <div className="mx-auto flex max-w-6xl flex-col justify-between gap-4 px-6 py-8 text-xs sm:flex-row sm:items-center sm:px-10">
           <div className="font-mono-tabular">
-            {SITE.name} ({SITE.workingTitleNote.toLowerCase()}) · Polski
-            asystent pisania książek · Metodyka {SITE.editorCredential}
+            {SITE.name} ({SITE.domain}) · Polski asystent pisania książek ·
+            Metodyka {SITE.editorCredential}
           </div>
           <div className="flex items-center gap-6 font-mono-tabular">
             <Link href="/pisz" className="hover:text-white">

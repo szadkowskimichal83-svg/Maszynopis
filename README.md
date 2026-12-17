@@ -1,4 +1,4 @@
-# Maszynopis (nazwa robocza) — Polski asystent pisania książek
+# Maszynopis (`maszynopis.app`) — Polski asystent pisania książek
 
 Klikalny prototyp MVP polskiej pracowni dla autorów książek (reportaż, powieść, biografia, książki eksperckie) z opcjonalnym trybem **„Redaktor prowadzący”** (opartym na metodyce redaktora z 20-letnim doświadczeniem).
 
