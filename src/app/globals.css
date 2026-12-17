@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="pracownia"],
+[data-theme="biblioteka"],
+[data-theme="biel"] {
+  --bg-page: #ffffff;
+  --bg-paper: #ffffff;
+  --bg-subtle: #faf6ef;
+  --bg-elevated: #ffffff;
+  --bg-forest: #1c3b2e;
+  --bg-walnut: #1c1510;
+  --ink-primary: #141210;
+  --ink-secondary: #4a423a;
+  --ink-muted: #786e63;
+  --rule: #e6dfd4;
+  --rule-strong: #c8beae;
+  --accent-editor: #a82422;
+  --accent-editor-soft: rgba(168, 36, 34, 0.08);
+  --accent-done: #1c5a3c;
+  --accent-done-soft: rgba(28, 90, 60, 0.1);
+  --accent-brass: #b8843b;
+}
+
+[data-theme="noc"] {
+  --bg-page: #181310;
+  --bg-paper: #211b17;
+  --bg-subtle: #2a221d;
+  --bg-elevated: #241e19;
+  --bg-forest: #152d23;
+  --bg-walnut: #120e0b;
+  --ink-primary: #f5efe6;
+  --ink-secondary: #c8beb0;
+  --ink-muted: #988e80;
+  --rule: #382f28;
+  --rule-strong: #53463c;
+  --accent-editor: #e06a64;
+  --accent-editor-soft: rgba(224, 106, 100, 0.14);
+  --accent-done: #69b58b;
+  --accent-done-soft: rgba(105, 181, 139, 0.15);
+  --accent-brass: #d9a453;
+}
+
+@theme inline {
+  --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-source-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-ibm-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  background-color: var(--bg-page);
+  color: var(--ink-primary);
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.editorial-textarea {
+  font-family: var(--font-serif);
+  font-optical-sizing: auto;
+  caret-color: var(--accent-editor);
+}
+
+.editorial-textarea::placeholder {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.editorial-textarea:focus {
+  outline: none;
+}
+
+::selection {
+  background-color: var(--accent-editor-soft);
+  color: var(--ink-primary);
+}
