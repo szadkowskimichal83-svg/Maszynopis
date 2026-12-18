@@ -19,10 +19,11 @@ import {
   updateChapterContent,
   type BookProject,
   type ChapterStatus,
+  type ChapterStep,
   type StudioTheme,
 } from "@/lib/book-storage";
 import { SITE } from "@/lib/site";
-import { EditorDeskPanel } from "./EditorDeskPanel";
+import { EditorDeskPanel, type PanelTab } from "./EditorDeskPanel";
 
 const SAMPLE_BOOK_CHAPTER = `W tym rozdziale chciałbym opowiedzieć o tym, dlaczego w dzisiejszych czasach tak naprawdę małe redakcje lokalne na przestrzeni lat straciły swój dawny wpływ na życie polskich miasteczek, choć jeszcze dwadzieścia lat temu każdy burmistrz zaczynał piątkowy poranek od przejrzenia pierwszej strony powiatowego tygodnika, który leżał na jego biurku zanim sekretarka zdążyła przynieść gorącą kawę.
 
@@ -71,6 +72,7 @@ export function ZenEditor() {
   const [theme, setTheme] = useState<StudioTheme>("pracownia");
   const [chaptersOpen, setChaptersOpen] = useState(true);
   const [deskOpen, setDeskOpen] = useState(false);
+  const [deskTab, setDeskTab] = useState<PanelTab>("redakcja");
   const [isTypingFocus, setIsTypingFocus] = useState(false);
   const [savedLabel, setSavedLabel] = useState("Gotowe");
   const [hydrated, setHydrated] = useState(false);
@@ -159,10 +161,9 @@ export function ZenEditor() {
     }
   }
 
-  function handleChapterField<K extends "title" | "status" | "notes">(
-    field: K,
-    value: ChapterStatus | string
-  ) {
+  function handleChapterField<
+    K extends "title" | "status" | "notes" | "checklist",
+  >(field: K, value: ChapterStatus | string | ChapterStep[]) {
     if (!activeChapter) return;
     setSavedLabel("Zapisywanie...");
     setBook((prev) => ({
@@ -607,6 +608,7 @@ export function ZenEditor() {
                     type="button"
                     onClick={() => {
                       handleContentChange(SAMPLE_BOOK_CHAPTER);
+                      setDeskTab("redakcja");
                       setDeskOpen(true);
                     }}
                     className="font-mono-tabular text-xs text-[var(--ink-secondary)] underline decoration-[var(--rule-strong)] underline-offset-4 hover:text-[var(--ink-primary)]"
@@ -615,10 +617,13 @@ export function ZenEditor() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDeskOpen(true)}
+                    onClick={() => {
+                      setDeskTab("asystent");
+                      setDeskOpen(true);
+                    }}
                     className="font-mono-tabular text-xs text-[var(--accent-editor)] underline decoration-[var(--accent-editor)]/40 underline-offset-4 hover:opacity-80"
                   >
-                    Potrzebuję planu rozdziału (otwórz asystenta)
+                    Rozbij ten rozdział na małe kroki (otwórz asystenta)
                   </button>
                 </div>
               )}
@@ -635,7 +640,12 @@ export function ZenEditor() {
               bookPremise={book.premise}
               chapterTitle={activeChapter.title}
               chapterNotes={activeChapter.notes}
+              chapterChecklist={activeChapter.checklist ?? []}
+              initialTab={deskTab}
               onChangeChapterNotes={(val) => handleChapterField("notes", val)}
+              onChangeChapterChecklist={(steps) =>
+                handleChapterField("checklist", steps)
+              }
               text={activeChapter.content}
               localReport={localReport}
               onClose={() => setDeskOpen(false)}

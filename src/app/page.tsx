@@ -292,11 +292,11 @@ export default function HomePage() {
                   </h2>
                   <p className="mt-3 leading-[1.75] text-[#4a423a]">
                     Kiedy skończysz szkic rozdziału albo dopadnie Cię blokada —
-                    otwierasz prawy panel. Asystent proponuje konstrukcję pod
-                    Twój gatunek i stawia pytania popychające scenę naprzód, a
-                    redaktor zaznacza na marginesie to, co{" "}
-                    {SITE.editorCredentialNominative} wyciąłby czerwonym
-                    ołówkiem.
+                    otwierasz prawy panel. Asystent rozbija przytłaczający
+                    rozdział na małe kroki do odhaczania (3, 5 lub 8 etapów),
+                    porządkuje luźne notatki w plan scen, a redaktor zaznacza na
+                    marginesie to, co {SITE.editorCredentialNominative} wyciąłby
+                    czerwonym ołówkiem.
                   </p>
                 </div>
               </div>

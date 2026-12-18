@@ -5,11 +5,19 @@ import { SITE } from "./site";
 export type StudioTheme = "pracownia" | "biblioteka" | "biel" | "noc";
 export type ChapterStatus = "plan" | "szkic" | "redakcja" | "gotowy";
 
+export interface ChapterStep {
+  id: string;
+  text: string;
+  done: boolean;
+  targetHint?: string;
+}
+
 export interface Chapter {
   id: string;
   title: string;
   status: ChapterStatus;
   notes: string;
+  checklist?: ChapterStep[];
   content: string;
   wordCount: number;
   charCount: number;

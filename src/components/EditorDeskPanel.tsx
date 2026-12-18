@@ -1,13 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { EditorialReport } from "@/lib/polish-analyzer";
 import {
   BOOK_GENRES,
   EDITORIAL_PRINCIPLES,
   type BookGenreId,
 } from "@/lib/editorial-playbook";
+import {
+  SAMPLE_MESSY_NOTES,
+  type BreakdownGranularity,
+  type CompiledNotesResult,
+} from "@/lib/chapter-assistant";
+import type { ChapterStep } from "@/lib/book-storage";
 import { SITE } from "@/lib/site";
+
+export type PanelTab = "redakcja" | "asystent";
 
 interface EditorDeskPanelProps {
   bookTitle: string;
@@ -15,13 +23,23 @@ interface EditorDeskPanelProps {
   bookPremise: string;
   chapterTitle: string;
   chapterNotes: string;
+  chapterChecklist: ChapterStep[];
+  initialTab?: PanelTab;
   onChangeChapterNotes: (notes: string) => void;
+  onChangeChapterChecklist: (steps: ChapterStep[]) => void;
   text: string;
   localReport: EditorialReport;
   onClose: () => void;
 }
 
-type PanelTab = "redakcja" | "asystent";
+const GRANULARITY_OPTIONS: Array<{
+  value: BreakdownGranularity;
+  label: string;
+}> = [
+  { value: 1, label: "3 kroki" },
+  { value: 2, label: "5 kroków" },
+  { value: 3, label: "8 mikro-kroków" },
+];
 
 export function EditorDeskPanel({
   bookTitle,
@@ -29,13 +47,20 @@ export function EditorDeskPanel({
   bookPremise,
   chapterTitle,
   chapterNotes,
+  chapterChecklist,
+  initialTab = "redakcja",
   onChangeChapterNotes,
+  onChangeChapterChecklist,
   text,
   localReport,
   onClose,
 }: EditorDeskPanelProps) {
-  const [activeTab, setActiveTab] = useState<PanelTab>("redakcja");
+  const [activeTab, setActiveTab] = useState<PanelTab>(initialTab);
+  const [granularity, setGranularity] = useState<BreakdownGranularity>(2);
+  const [newStepText, setNewStepText] = useState("");
   const [aiReport, setAiReport] = useState<EditorialReport | null>(null);
+  const [compiledNotes, setCompiledNotes] =
+    useState<CompiledNotesResult | null>(null);
   const [assistantResult, setAssistantResult] = useState<{
     title: string;
     verdict: string;
@@ -47,11 +72,19 @@ export function EditorDeskPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [showPrinciples, setShowPrinciples] = useState(false);
 
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
   const report = aiReport ?? localReport;
   const genreMeta =
     BOOK_GENRES.find((g) => g.id === genre) ?? BOOK_GENRES[0];
 
-  async function runAssistantTask(task: "review" | "outline" | "unblock") {
+  const completedCount = chapterChecklist.filter((s) => s.done).length;
+
+  async function runAssistantTask(
+    task: "review" | "outline" | "unblock" | "breakdown" | "compile_notes"
+  ) {
     setLoadingTask(task);
     setNotice(null);
     try {
@@ -62,6 +95,7 @@ export function EditorDeskPanel({
           text,
           useAI: true,
           task,
+          granularity,
           bookTitle,
           genre,
           bookPremise,
@@ -71,6 +105,8 @@ export function EditorDeskPanel({
       });
       const data = (await res.json()) as {
         report?: EditorialReport;
+        steps?: ChapterStep[];
+        compiled?: CompiledNotesResult;
         aiAvailable?: boolean;
         error?: string;
       };
@@ -81,12 +117,16 @@ export function EditorDeskPanel({
 
       if (!data.aiAvailable) {
         setNotice(
-          "Pracujesz w trybie lokalnym (brak GEMINI_API_KEY / OPENAI_API_KEY w .env.local). Podpowiedzi pochodzą z lokalnego warsztatu redaktorskiego."
+          "Tryb lokalny (bez zewnętrznego API AI). Gdy dodasz klucz GEMINI_API_KEY lub OPENAI_API_KEY na Vercelu, podpowiedzi automatycznie przejdą na głęboką analizę AI."
         );
       }
 
       if (task === "review") {
         setAiReport(data.aiAvailable ? data.report : null);
+      } else if (task === "breakdown" && data.steps) {
+        onChangeChapterChecklist(data.steps);
+      } else if (task === "compile_notes" && data.compiled) {
+        setCompiledNotes(data.compiled);
       } else {
         setAssistantResult({
           title:
@@ -104,6 +144,54 @@ export function EditorDeskPanel({
     } finally {
       setLoadingTask(null);
     }
+  }
+
+  function handleToggleStep(id: string) {
+    onChangeChapterChecklist(
+      chapterChecklist.map((s) => (s.id === id ? { ...s, done: !s.done } : s))
+    );
+  }
+
+  function handleRemoveStep(id: string) {
+    onChangeChapterChecklist(chapterChecklist.filter((s) => s.id !== id));
+  }
+
+  function handleAddCustomStep() {
+    const trimmed = newStepText.trim();
+    if (!trimmed) return;
+    onChangeChapterChecklist([
+      ...chapterChecklist,
+      {
+        id: `custom-${Date.now()}`,
+        text: trimmed,
+        done: false,
+      },
+    ]);
+    setNewStepText("");
+  }
+
+  function handleConvertCompiledToSteps() {
+    if (!compiledNotes) return;
+    const allItems = [
+      ...compiledNotes.scenes.map((s) => ({ text: s, targetHint: "Scena" })),
+      ...compiledNotes.arguments.map((a) => ({
+        text: a,
+        targetHint: "Wątek",
+      })),
+      ...compiledNotes.research.map((r) => ({
+        text: `Sprawdź: ${r}`,
+        targetHint: "Research",
+      })),
+    ];
+    if (allItems.length === 0) return;
+    onChangeChapterChecklist(
+      allItems.map((item, idx) => ({
+        id: `plan-${Date.now()}-${idx}`,
+        text: item.text,
+        targetHint: item.targetHint,
+        done: false,
+      }))
+    );
   }
 
   return (
@@ -169,96 +257,285 @@ export function EditorDeskPanel({
 
         {activeTab === "asystent" ? (
           <>
-            {/* Notatki i konspekt rozdziału */}
+            {/* 1. Rozbij rozdział na małe kroki (antidotum na paraliż) */}
             <section>
-              <label className="font-mono-tabular block text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                Notatki i cel tego rozdziału
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--accent-editor)]">
+                  Rozbij rozdział na małe kroki
+                </h3>
+                {chapterChecklist.length > 0 && (
+                  <span className="font-mono-tabular text-[11px] text-[var(--accent-done)]">
+                    {completedCount} / {chapterChecklist.length} gotowe
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                Gdy cały rozdział przytłacza — podziel go na drobne etapy na
+                dzisiaj i odhaczaj w trakcie pisania.
+              </p>
+
+              {/* Wybór szczegółowości */}
+              <div className="mt-3 grid grid-cols-3 border border-[var(--rule-strong)] font-mono-tabular text-[10px]">
+                {GRANULARITY_OPTIONS.map((opt, idx) => {
+                  const active = granularity === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setGranularity(opt.value)}
+                      className={`py-1.5 transition-colors ${
+                        idx > 0 ? "border-l border-[var(--rule-strong)]" : ""
+                      }`}
+                      style={{
+                        backgroundColor: active
+                          ? "var(--bg-subtle)"
+                          : "transparent",
+                        color: active
+                          ? "var(--ink-primary)"
+                          : "var(--ink-muted)",
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => runAssistantTask("breakdown")}
+                disabled={loadingTask !== null}
+                className="mt-2.5 w-full border border-[var(--bg-forest)] bg-[var(--bg-forest)] px-3.5 py-2 text-left font-mono-tabular text-xs text-[#faf6ee] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {loadingTask === "breakdown"
+                  ? "Dzielę rozdział na kroki..."
+                  : chapterChecklist.length > 0
+                    ? "Wygeneruj nową listę kroków →"
+                    : "Rozbij ten rozdział na kroki →"}
+              </button>
+
+              {/* Interaktywna checklista kroków */}
+              {chapterChecklist.length > 0 && (
+                <div className="mt-3.5 space-y-1.5">
+                  <ul className="divide-y divide-[var(--rule)] border border-[var(--rule)] bg-[var(--bg-subtle)]">
+                    {chapterChecklist.map((step) => (
+                      <li
+                        key={step.id}
+                        className="flex items-start gap-2.5 p-2.5 text-xs"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={step.done}
+                          onChange={() => handleToggleStep(step.id)}
+                          aria-label={step.text}
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#1c3b2e]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`leading-relaxed ${
+                              step.done
+                                ? "text-[var(--ink-muted)] line-through"
+                                : "text-[var(--ink-primary)]"
+                            }`}
+                          >
+                            {step.text}
+                          </p>
+                          {step.targetHint && (
+                            <span className="mt-0.5 inline-block font-mono-tabular text-[10px] text-[var(--ink-muted)]">
+                              {step.targetHint}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveStep(step.id)}
+                          title="Usuń krok"
+                          className="font-mono-tabular text-[11px] text-[var(--ink-muted)] hover:text-[var(--accent-editor)]"
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Dodaj własny krok */}
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={newStepText}
+                      onChange={(e) => setNewStepText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddCustomStep();
+                        }
+                      }}
+                      placeholder="Dodaj własny mały krok..."
+                      className="flex-1 border border-[var(--rule)] bg-[var(--bg-paper)] px-2.5 py-1.5 text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--bg-forest)] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomStep}
+                      className="border border-[var(--rule-strong)] px-2.5 py-1.5 font-mono-tabular text-xs text-[var(--ink-primary)] hover:border-[var(--ink-primary)]"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* 2. Kompilator luźnych notatek -> Plan scen */}
+            <section className="border-t border-[var(--rule)] pt-5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-mono-tabular block text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                  Luźne notatki do rozdziału
+                </label>
+                {chapterNotes.trim().length < 40 && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeChapterNotes(SAMPLE_MESSY_NOTES)}
+                    className="font-mono-tabular text-[10px] text-[var(--ink-secondary)] underline underline-offset-4 hover:text-[var(--ink-primary)]"
+                  >
+                    Wstaw przykładowy chaos
+                  </button>
+                )}
+              </div>
+
               <textarea
                 value={chapterNotes}
                 onChange={(e) => onChangeChapterNotes(e.target.value)}
-                rows={4}
-                placeholder="Co czytelnik ma zrozumieć lub poczuć w tym rozdziale? Jakie sceny, źródła albo cytaty chcesz tu wykorzystać?"
+                rows={5}
+                placeholder="Wrzuć tu chaos myśli, cytaty, sceny i pytania do sprawdzenia — potem kliknij poniżej, żeby ułożyć z tego plan rozdziału..."
                 className="mt-2 w-full resize-y border border-[var(--rule)] bg-[var(--bg-subtle)] p-3 text-xs leading-relaxed text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--bg-forest)] focus:outline-none"
               />
+
+              <button
+                type="button"
+                onClick={() => runAssistantTask("compile_notes")}
+                disabled={
+                  loadingTask !== null ||
+                  (chapterNotes.trim().length < 8 && text.trim().length < 20)
+                }
+                className="mt-2 w-full border border-[var(--rule-strong)] bg-[var(--bg-subtle)] px-3.5 py-2 text-left font-mono-tabular text-xs text-[var(--ink-primary)] transition-colors hover:border-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {loadingTask === "compile_notes"
+                  ? "Porządkuję notatki..."
+                  : "Uporządkuj notatki w plan scen →"}
+              </button>
+
+              {/* Wynik uporządkowanych notatek */}
+              {compiledNotes && (
+                <div className="mt-3 space-y-3 border border-[var(--rule)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+                  <p className="font-mono-tabular text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--bg-forest)]">
+                    Uporządkowany plan rozdziału
+                  </p>
+
+                  {compiledNotes.scenes.length > 0 && (
+                    <div>
+                      <p className="font-mono-tabular text-[10px] uppercase text-[var(--ink-muted)]">
+                        Sceny i konkret ({compiledNotes.scenes.length})
+                      </p>
+                      <ul className="mt-1 space-y-1 text-[var(--ink-primary)]">
+                        {compiledNotes.scenes.map((item, i) => (
+                          <li key={i}>— {item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {compiledNotes.arguments.length > 0 && (
+                    <div>
+                      <p className="font-mono-tabular text-[10px] uppercase text-[var(--ink-muted)]">
+                        Wątki i tezy ({compiledNotes.arguments.length})
+                      </p>
+                      <ul className="mt-1 space-y-1 text-[var(--ink-primary)]">
+                        {compiledNotes.arguments.map((item, i) => (
+                          <li key={i}>— {item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {compiledNotes.research.length > 0 && (
+                    <div>
+                      <p className="font-mono-tabular text-[10px] uppercase text-[var(--accent-editor)]">
+                        Do sprawdzenia / research ({compiledNotes.research.length})
+                      </p>
+                      <ul className="mt-1 space-y-1 text-[var(--ink-secondary)]">
+                        {compiledNotes.research.map((item, i) => (
+                          <li key={i}>— {item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2 border-t border-[var(--rule)] pt-2.5 font-mono-tabular text-[11px]">
+                    <button
+                      type="button"
+                      onClick={handleConvertCompiledToSteps}
+                      className="bg-[var(--bg-forest)] px-2.5 py-1 text-[#faf6ee] hover:opacity-90"
+                    >
+                      Zamień w kroki ↑
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeChapterNotes(compiledNotes.formattedPlan)
+                      }
+                      className="border border-[var(--rule-strong)] px-2.5 py-1 text-[var(--ink-primary)] hover:border-[var(--ink-primary)]"
+                    >
+                      Zapisz w notatkach
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
 
-            {/* Narzędzia asystenta pisania */}
-            <section className="border-t border-[var(--rule)] pt-4">
+            {/* 3. Pomoc przy blokadzie */}
+            <section className="border-t border-[var(--rule)] pt-5">
               <h3 className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                Pomoc w pisaniu ({genreMeta.label})
+                Gdy utkniesz ({genreMeta.label})
               </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                Asystent nie pisze prozy za Ciebie — podpowiada konstrukcję
-                rozdziału i zadaje pytania, które przełamują blokadę.
-              </p>
-
-              <div className="mt-3 grid grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  onClick={() => runAssistantTask("outline")}
-                  disabled={loadingTask !== null}
-                  className="border border-[var(--bg-forest)] bg-[var(--bg-forest)] px-3.5 py-2 text-left font-mono-tabular text-xs text-[#faf6ee] transition-opacity hover:opacity-90 disabled:opacity-50"
-                >
-                  {loadingTask === "outline"
-                    ? "Układam szkielet rozdziału..."
-                    : "Zaproponuj szkielet tego rozdziału →"}
-                </button>
+              <div className="mt-2.5 grid grid-cols-1 gap-2">
                 <button
                   type="button"
                   onClick={() => runAssistantTask("unblock")}
                   disabled={loadingTask !== null}
-                  className="border border-[var(--rule-strong)] bg-[var(--bg-subtle)] px-3.5 py-2 text-left font-mono-tabular text-xs text-[var(--ink-primary)] transition-colors hover:border-[var(--ink-primary)] disabled:opacity-50"
+                  className="border border-[var(--rule-strong)] bg-[var(--bg-paper)] px-3.5 py-2 text-left font-mono-tabular text-xs text-[var(--ink-primary)] transition-colors hover:border-[var(--ink-primary)] disabled:opacity-50"
                 >
                   {loadingTask === "unblock"
                     ? "Szukam punktu zaczepienia..."
-                    : "Utknąłem — pomóż ruszyć dalej →"}
+                    : "Utknąłem — podaj pytania, które ruszą scenę →"}
                 </button>
               </div>
-            </section>
 
-            {/* Wynik asystenta */}
-            {assistantResult && (
-              <section className="border border-[var(--rule)] bg-[var(--bg-subtle)] p-4">
-                <p className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[var(--accent-editor)]">
-                  {assistantResult.title}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-[var(--ink-primary)]">
-                  {assistantResult.verdict}
-                </p>
-                {assistantResult.steps.length > 0 && (
-                  <ol className="mt-3 space-y-2 border-t border-[var(--rule)] pt-3 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                    {assistantResult.steps.map((step, idx) => (
-                      <li key={idx}>
-                        <span className="font-mono-tabular font-medium text-[var(--accent-editor)]">
-                          0{idx + 1}.
-                        </span>{" "}
-                        {step}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                <p className="font-editorial mt-3 border-l-2 border-[var(--accent-editor)] pl-3 text-[15px] italic text-[var(--ink-primary)]">
-                  „{assistantResult.question}”
-                </p>
-              </section>
-            )}
-
-            {/* Stała ściągawka gatunkowa */}
-            <section className="border-t border-[var(--rule)] pt-4">
-              <h3 className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                Pytania robocze dla gatunku: {genreMeta.label}
-              </h3>
-              <ul className="mt-2.5 space-y-2.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                {genreMeta.unblockQuestions.map((q, i) => (
-                  <li
-                    key={i}
-                    className="border-l-2 border-[var(--rule-strong)] pl-3 font-editorial text-[14px] italic text-[var(--ink-primary)]"
-                  >
-                    „{q}”
-                  </li>
-                ))}
-              </ul>
+              {assistantResult && (
+                <div className="mt-3 border border-[var(--rule)] bg-[var(--bg-subtle)] p-4">
+                  <p className="font-mono-tabular text-[10px] uppercase tracking-[0.14em] text-[var(--accent-editor)]">
+                    {assistantResult.title}
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--ink-primary)]">
+                    {assistantResult.verdict}
+                  </p>
+                  {assistantResult.steps.length > 0 && (
+                    <ol className="mt-3 space-y-2 border-t border-[var(--rule)] pt-3 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                      {assistantResult.steps.map((step, idx) => (
+                        <li key={idx}>
+                          <span className="font-mono-tabular font-medium text-[var(--accent-editor)]">
+                            0{idx + 1}.
+                          </span>{" "}
+                          {step}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  <p className="font-editorial mt-3 border-l-2 border-[var(--accent-editor)] pl-3 text-[15px] italic text-[var(--ink-primary)]">
+                    „{assistantResult.question}”
+                  </p>
+                </div>
+              )}
             </section>
           </>
         ) : (
@@ -285,12 +562,18 @@ export function EditorDeskPanel({
             {report.wordCount < 15 ? (
               <div className="border-l-2 border-[var(--rule-strong)] pl-4 text-sm leading-relaxed text-[var(--ink-secondary)]">
                 Napisz chociaż pierwszy akapit rozdziału po lewej stronie —
-                albo przełącz zakładkę na <strong>Asystent i konspekt</strong>,
-                żeby ułożyć szkielet rozdziału.
+                albo przełącz zakładkę na{" "}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("asystent")}
+                  className="font-medium text-[var(--accent-editor)] underline underline-offset-4"
+                >
+                  Asystent i konspekt
+                </button>
+                , żeby rozbić rozdział na małe kroki.
               </div>
             ) : (
               <>
-                {/* Diagnoza */}
                 <section>
                   <h3 className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                     Diagnoza rozdziału
@@ -300,7 +583,6 @@ export function EditorDeskPanel({
                   </p>
                 </section>
 
-                {/* Jedno pytanie redaktora */}
                 <section className="border-l-2 border-[var(--accent-editor)] bg-[var(--bg-subtle)] py-4 pr-4 pl-4">
                   <h3 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--accent-editor)]">
                     Pytanie redaktora prowadzącego
@@ -334,7 +616,6 @@ export function EditorDeskPanel({
                   </section>
                 )}
 
-                {/* Metryka wydawnicza rozdziału */}
                 <section className="border-t border-[var(--rule)] pt-4">
                   <h3 className="font-mono-tabular mb-3 text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                     Metryka wydawnicza rozdziału
@@ -375,7 +656,6 @@ export function EditorDeskPanel({
                   </dl>
                 </section>
 
-                {/* Otwarcie rozdziału */}
                 <section className="border-t border-[var(--rule)] pt-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
@@ -400,7 +680,6 @@ export function EditorDeskPanel({
                   </p>
                 </section>
 
-                {/* Wata słowna */}
                 <section className="border-t border-[var(--rule)] pt-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
@@ -438,7 +717,6 @@ export function EditorDeskPanel({
                   )}
                 </section>
 
-                {/* Rytm i długie zdania */}
                 <section className="border-t border-[var(--rule)] pt-4">
                   <h3 className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                     Rytm i długie zdania
@@ -465,7 +743,6 @@ export function EditorDeskPanel({
                   )}
                 </section>
 
-                {/* Bliskie powtórzenia */}
                 <section className="border-t border-[var(--rule)] pt-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-mono-tabular text-[11px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
@@ -493,7 +770,6 @@ export function EditorDeskPanel({
                   )}
                 </section>
 
-                {/* Rzeczowniki odsłowne */}
                 {report.nominalizationExamples.length > 0 && (
                   <section className="border-t border-[var(--rule)] pt-4">
                     <div className="flex items-center justify-between">
@@ -516,7 +792,6 @@ export function EditorDeskPanel({
               </>
             )}
 
-            {/* Zwijany Dekalog */}
             <section className="border-t border-[var(--rule)] pt-4">
               <button
                 type="button"

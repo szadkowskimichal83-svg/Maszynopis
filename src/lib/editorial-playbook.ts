@@ -138,7 +138,8 @@ export function buildBookEditorSystemPrompt(context?: {
   bookPremise?: string;
   chapterTitle?: string;
   chapterNotes?: string;
-  task?: "review" | "outline" | "unblock";
+  granularity?: 1 | 2 | 3;
+  task?: "review" | "outline" | "unblock" | "breakdown" | "compile_notes";
 }): string {
   const ctxLines = [
     context?.bookTitle ? `Tytuł książki: ${context.bookTitle}` : null,
@@ -157,6 +158,34 @@ Twoje zasady warsztatowe:
 ${EDITORIAL_PRINCIPLES.map((p) => `${p.number}. ${p.title}: ${p.description}`).join("\n")}
 
 ${ctxLines ? `Kontekst projektu:\n${ctxLines}\n` : ""}`;
+
+  if (context?.task === "breakdown") {
+    const count =
+      context.granularity === 1 ? 3 : context.granularity === 3 ? 8 : 5;
+    return `${base}
+Zadanie: Rozbij pisanie tego rozdziału na dokładnie ${count} małych, konkretnych kroków do odhaczania (jak redaktor pomagający autorowi przełamać paraliż przed pustą kartką). Każdy krok ma być wykonalny w 5–20 minut i nie może być gotowym tekstem pisanym za autora.
+Zwróć wyłącznie JSON:
+{
+  "verdict": "1 zdanie zachęty warsztatowej bez sztucznego entuzjazmu",
+  "steps": [{ "text": "konkretny krok do napisania", "targetHint": "np. ~0,4 str. lub 5 min" }],
+  "editorQuestion": "jedno pytanie na start przed krokiem 1"
+}`;
+  }
+
+  if (context?.task === "compile_notes") {
+    return `${base}
+Zadanie: Uporządkuj chaotyczne, luźne notatki autora do tego rozdziału w logiczny plan redakcyjny podzielony na trzy grupy: sceny i konkret, główne wątki/argumenty oraz rzeczy do sprawdzenia (research). Nie wymyślaj faktów, których nie ma w notatkach autora.
+Zwróć wyłącznie JSON:
+{
+  "verdict": "1 zdanie oceny gotowości materiału do pisania",
+  "compiled": {
+    "scenes": ["..."],
+    "arguments": ["..."],
+    "research": ["..."]
+  },
+  "editorQuestion": "jedno celne pytanie o brakujący element w tym rozdziale"
+}`;
+  }
 
   if (context?.task === "outline") {
     return `${base}
